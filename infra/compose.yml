@@ -18,6 +18,9 @@ services:
     environment:
       DATABASE_URL: postgres://pathway:${POSTGRES_PASSWORD}@db:5432/pathway
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4173}
+      XCENTER_ID_CLIENT_ID: ${XCENTER_ID_CLIENT_ID:?Set the registered client ID}
+      XCENTER_ID_CLIENT_SECRET: ${XCENTER_ID_CLIENT_SECRET:?Set the backend-only client secret}
+      XCENTER_ID_REDIRECT_URI: ${XCENTER_ID_REDIRECT_URI:?Set the registered HTTPS callback}
       ROUTING_URL: ${ROUTING_URL:-}
       GEOCODING_URL: ${GEOCODING_URL:-}
       PROVIDER_CONTACT: ${PROVIDER_CONTACT:-}

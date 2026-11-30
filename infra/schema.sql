@@ -17,3 +17,7 @@ CREATE INDEX IF NOT EXISTS grants_expiry ON grants(expires_at);
 CREATE INDEX IF NOT EXISTS invitations_expiry ON invitations(expires_at);
 CREATE INDEX IF NOT EXISTS participant_user ON participants(user_id);
 CREATE INDEX IF NOT EXISTS messages_room ON messages(journey_id,created_at);
+CREATE TABLE IF NOT EXISTS account_identities (issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(issuer,subject));
+CREATE TABLE IF NOT EXISTS account_logins (handle_hash TEXT PRIMARY KEY, state_hash TEXT NOT NULL UNIQUE, pickup_hash TEXT NOT NULL, nonce TEXT, verifier TEXT, expires_at BIGINT NOT NULL, browser TEXT NOT NULL, status TEXT NOT NULL, subject TEXT, name TEXT, username TEXT, authenticated_at BIGINT);
+CREATE INDEX IF NOT EXISTS account_logins_expiry ON account_logins(expires_at);
+CREATE TABLE IF NOT EXISTS account_session_proofs (session_hash TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE, authenticated_at BIGINT NOT NULL);

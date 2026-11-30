@@ -4,9 +4,9 @@ Status refers to observed evidence, not the eventual product promise. â€œTestedâ
 
 | Major feature | Status | Evidence / limit |
 |---|---|---|
-| Account registration/password sign-in | Implemented and tested | Real HTTP + two browser forms; private test accounts |
+| X-Center ID sign-in | Implemented, locally tested with an identity provider double | Password registration and sign-in are disabled in shipped servers. Live callback and native device sign-in remain unverified. |
 | Session rotation, revocation and session list | Implemented and tested | API/socket checks; list UI |
-| Email verification, reset, passkeys, Apple sign-in | Not implemented | Account release gate |
+| Account credentials and recovery | Delegated to X-Center ID | Platform passkey and external FIDO2 device verification still pending. |
 | Guest identities/onboarding wizard/avatar | Not implemented | Contextual privacy explanations exist in account flow |
 | Friends and requests | Implemented and tested | API lifecycle; browser UI not fully exercised |
 | Blocking | Implemented and tested | Immediate per-viewer filtering and invitation restrictions |

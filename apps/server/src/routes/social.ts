@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { hash, token, passwordHash, passwordMatches } from '../auth.js';
+import { hash } from '../auth.js';
 import {
   place,
   coordinate,
@@ -128,13 +128,15 @@ export function registerSocial(ctx: RouteContext) {
       else await removeMember(j.id, uid);
     }
   });
-  endpoint('DELETE', '/account', async (uid, b) => {
-    const v = z
-      .object({ password: z.string().max(128) })
+  endpoint('DELETE', '/account', async (uid, b, _p, req) => {
+    z.object({ confirm: z.literal(true) })
       .strict()
       .parse(b);
-    const u = await one('SELECT password FROM users WHERE id=?', [uid]);
-    if (!(await passwordMatches(v.password, u.password))) fail(403, 'Password confirmation failed');
+    const fresh = await one(
+      'SELECT session_hash FROM account_session_proofs WHERE session_hash=? AND authenticated_at>?',
+      [hash(req.headers.authorization!.slice(7)), now() - 5 * 60000],
+    );
+    if (!fresh) fail(403, 'Sign out and sign in again with X-Center ID to confirm deletion');
     await db.run('DELETE FROM journeys WHERE owner_id=?', [uid]);
     await db.run('DELETE FROM invitations WHERE inviter_id=? OR target_id=?', [uid, uid]);
     await db.run('DELETE FROM messages WHERE sender_id=?', [uid]);

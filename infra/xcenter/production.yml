@@ -26,6 +26,9 @@ services:
       DATABASE_URL: postgres://pathway:${POSTGRES_PASSWORD}@db:5432/pathway
       CORS_ORIGINS: ${EXPO_PUBLIC_API_URL:?Set the public HTTPS origin}
       BUILD_COMMIT: ${BUILD_COMMIT:?Set the deployed commit}
+      XCENTER_ID_CLIENT_ID: ${XCENTER_ID_CLIENT_ID:?Set the registered Pathway client ID}
+      XCENTER_ID_CLIENT_SECRET: ${XCENTER_ID_CLIENT_SECRET:?Set the existing secret in protected configuration}
+      XCENTER_ID_REDIRECT_URI: https://pathway.xcenter.it/api/account/callback
       ROUTING_URL: ${ROUTING_URL:-}
       GEOCODING_URL: ${GEOCODING_URL:-}
       PROVIDER_CONTACT: ${PROVIDER_CONTACT:-}

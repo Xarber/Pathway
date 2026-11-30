@@ -9,14 +9,15 @@
     "start": "node ../../dist/apps/server/src/index.js"
   },
   "dependencies": {
-    "fastify": "^5.12.8",
     "@fastify/cors": "^11.0.0",
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^10.0.0",
     "@fastify/websocket": "^11.0.0",
+    "fastify": "^5.12.8",
+    "openid-client": "^6.9.1",
     "pg": "^8.16.0",
-    "zod": "^4.0.0",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/pg": "^8.15.0",

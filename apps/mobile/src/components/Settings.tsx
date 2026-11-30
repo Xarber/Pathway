@@ -38,7 +38,6 @@ export default function Settings({
   const [mode, setMode] = useState<Transport>('walking');
   const [deleteHistory, setDeleteHistory] = useState(false);
   const [deleteAccount, setDeleteAccount] = useState(false);
-  const [password, setPassword] = useState('');
   const [changelog, setChangelog] = useState(false);
   const [updateStatus, setUpdateStatus] = useState('No release source configured');
   const [latest, setLatest] = useState<any>(null);
@@ -283,21 +282,16 @@ export default function Settings({
           <>
             <Label>
               This permanently deletes your account, sessions, memberships and rooms you organized.
-              Enter your password to confirm.
+              Your X-Center ID account stays active. To confirm, sign in again if more than five
+              minutes have passed since X-Center ID verified you.
             </Label>
-            <Field
-              label="Confirm password"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-            />
             <Button
               title="Permanently delete my account"
               danger
               onPress={() =>
                 void act(async () => {
                   await stop();
-                  await api.request('/account', 'DELETE', { password });
+                  await api.request('/account', 'DELETE', { confirm: true });
                   await logout();
                 })
               }

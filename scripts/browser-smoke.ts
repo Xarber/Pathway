@@ -9,12 +9,30 @@ import { createApp } from '../apps/server/src/app.js';
 import { database } from '../apps/server/src/db.js';
 const root = resolve('apps/mobile/dist');
 const deployedOrigin = process.env.PATHWAY_BROWSER_ORIGIN;
+if (deployedOrigin) {
+  throw Error('The synthetic two-user browser test requires an isolated local API and database.');
+}
 const webOrigin = deployedOrigin || 'http://localhost:4173';
 const configuredOrigin = process.env.PATHWAY_BROWSER_API_ORIGIN;
 const productionUi = !!deployedOrigin || process.env.PATHWAY_BROWSER_PRODUCTION === '1';
 const folder = deployedOrigin ? undefined : await mkdtemp(join(tmpdir(), 'pathway-browser-'));
 const app = folder
-  ? (await createApp({ db: await database(join(folder, 'test.sqlite')) })).app
+  ? (
+      await createApp({
+        db: await database(join(folder, 'test.sqlite')),
+        account: {
+          redirect: new URL('https://pathway.xcenter.it/api/account/callback'),
+          async authorize({ state }) {
+            return new URL('https://id.xcenter.it/auth?state=' + state);
+          },
+          async complete(query) {
+            const code = new URLSearchParams(query).get('code');
+            if (code !== 'Alice' && code !== 'Bob') throw Error('Invalid test account');
+            return { subject: 'qa-' + code, name: 'QA ' + code, username: code.toLowerCase() };
+          },
+        },
+      })
+    ).app
   : undefined;
 const apiOrigin = app
   ? (
@@ -41,7 +59,6 @@ const b = await browser.newContext({
   geolocation: { latitude: 41.8929, longitude: 12.4833 },
   permissions: ['geolocation'],
 });
-const testIdentities: Array<{ name: string; password: string }> = [];
 for (const context of [a, b])
   await context.addInitScript(
     (origin) => localStorage.setItem('pathway:instance', origin),
@@ -58,31 +75,31 @@ for (const page of [alice, bob]) {
     if (m.type() === 'error') console.error('CONSOLE', m.text());
   });
 }
-const suffix = Date.now().toString().slice(-7);
 await mkdir('artifacts', { recursive: true });
 async function register(page: typeof alice, name: string) {
   await page.goto(webOrigin);
   const entry = page.getByRole('link', { name: 'Open the web app', exact: true });
-  const field = page.getByRole('textbox', { name: 'Display name', exact: true });
-  await expect(entry.or(field)).toBeVisible();
-  if (!(await field.isVisible())) {
+  const signIn = page.getByRole('button', { name: 'Continue with X-Center ID', exact: true });
+  await expect(entry.or(signIn)).toBeVisible();
+  if (!(await signIn.isVisible())) {
     await entry.click({ timeout: 2000 }).catch(async (error) => {
-      if (!(await field.isVisible())) throw error;
+      if (!(await signIn.isVisible())) throw error;
     });
   }
   if (productionUi)
     await expect(page.getByRole('button', { name: 'Connect to your own instance' })).toHaveCount(0);
-  const password = 'test-browser-' + crypto.randomUUID();
-  testIdentities.push({ name, password });
-  await page.getByRole('textbox', { name: 'Display name', exact: true }).fill('QA ' + name);
-  await page
-    .getByRole('textbox', { name: 'Username', exact: true })
-    .fill(name.toLowerCase() + suffix);
-  await page
-    .getByRole('textbox', { name: 'Email', exact: true })
-    .fill(name + suffix + '@example.test');
-  await page.getByRole('textbox', { name: 'Password', exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Let’s get going', exact: true }).click();
+  await page.route('https://id.xcenter.it/auth?*', async (route) => {
+    const state = new URL(route.request().url()).searchParams.get('state')!;
+    const callback = await app!.inject(
+      '/api/account/callback?' + new URLSearchParams({ state, code: name }),
+    );
+    expect(callback.statusCode).toBe(303);
+    await route.fulfill({
+      status: 303,
+      headers: { location: webOrigin + callback.headers.location },
+    });
+  });
+  await signIn.click();
   await expect(page.getByText('Hey QA, let’s meet.', { exact: true })).toBeInViewport();
 }
 try {
@@ -112,15 +129,15 @@ try {
   await expect(alice.getByText('Your Pathway guide', { exact: true })).toBeVisible();
   await expect(alice.getByText('Understand what you share', { exact: true })).toBeVisible();
   await alice.getByRole('link', { name: 'Open the web app', exact: true }).click();
-  const nameField = alice.getByRole('textbox', { name: 'Display name', exact: true });
-  await nameField.fill('Unsaved draft');
+  const signIn = alice.getByRole('button', { name: 'Continue with X-Center ID', exact: true });
+  await expect(signIn).toBeVisible();
   await alice.getByRole('button', { name: 'Pathway introduction', exact: true }).click();
   await expect(alice.getByRole('link', { name: 'Open the web app', exact: true })).toBeVisible();
   await alice.goBack();
-  await expect(nameField).toHaveValue('Unsaved draft');
+  await expect(signIn).toBeVisible();
   await alice.goForward();
   await alice.getByRole('link', { name: 'Open the web app', exact: true }).click();
-  await expect(nameField).toHaveValue('Unsaved draft');
+  await expect(signIn).toBeVisible();
   await alice.emulateMedia({ reducedMotion: 'reduce' });
   await alice.getByRole('button', { name: 'How this works', exact: true }).press('Enter');
   await expect(alice.getByRole('button', { name: 'Hide details', exact: true })).toHaveAttribute(
@@ -131,11 +148,15 @@ try {
   await alice.emulateMedia({ reducedMotion: 'no-preference' });
   const deepLink = await browser.newPage();
   await deepLink.goto(webOrigin + '/join?token=browser-probe');
-  await expect(deepLink.getByRole('textbox', { name: 'Display name', exact: true })).toBeVisible();
+  await expect(
+    deepLink.getByRole('button', { name: 'Continue with X-Center ID', exact: true }),
+  ).toBeVisible();
   expect(new URL(deepLink.url()).searchParams.get('token')).toBe('browser-probe');
   await deepLink.close();
   await alice.goto(webOrigin);
-  await expect(alice.getByRole('button', { name: 'Let’s get going', exact: true })).toBeVisible();
+  await expect(
+    alice.getByRole('button', { name: 'Continue with X-Center ID', exact: true }),
+  ).toBeVisible();
   await alice.screenshot({ path: 'artifacts/welcome-desktop.png', fullPage: true });
   await register(alice, 'Alice');
   await register(bob, 'Bob');
@@ -160,7 +181,7 @@ try {
   await expect(alice.getByText('Your sharing, your choice', { exact: true })).toBeVisible();
   await alice
     .getByRole('textbox', { name: 'Friend’s username (optional)', exact: true })
-    .fill('bob' + suffix);
+    .fill('bob');
   await alice.getByRole('button', { name: 'Create invitation', exact: true }).click();
   await expect(
     alice.getByRole('textbox', { name: 'Invitation token · expires in 1 hour', exact: true }),
@@ -240,34 +261,6 @@ try {
   throw error;
 } finally {
   await browser.close();
-  if (deployedOrigin) {
-    for (const { name, password } of testIdentities) {
-      const login = await fetch(deployedOrigin + '/api/v1/auth/login', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: name + suffix + '@example.test', password }),
-      });
-      if (!login.ok) {
-        console.error(
-          'Could not sign in to remove the temporary QA account:',
-          name + suffix,
-          login.status,
-        );
-        process.exitCode = 1;
-        continue;
-      }
-      const { token } = await login.json();
-      const deleted = await fetch(deployedOrigin + '/api/v1/account', {
-        method: 'DELETE',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({ password }),
-      });
-      if (!deleted.ok) {
-        console.error('Could not remove temporary QA account:', name + suffix, deleted.status);
-        process.exitCode = 1;
-      }
-    }
-  }
   if (staticServer) await new Promise<void>((r) => staticServer.close(() => r()));
   await app?.close();
   if (folder) await rm(folder, { recursive: true });

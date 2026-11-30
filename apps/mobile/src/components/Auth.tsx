@@ -2,23 +2,15 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { canSwitchInstance, serverConfigured, useSession } from '../lib/session';
-import { Card, Button, Chip, Field, Heading, Info, Label, Row, Icon } from './ui';
+import { Card, Button, Field, Heading, Info, Label, Row, Icon } from './ui';
 export default function Auth() {
   const { authenticate, base, act, switchInstance } = useSession();
-  const [register, setRegister] = useState(true);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [username, setUsername] = useState('');
   const [busy, setBusy] = useState(false);
   const [instance, setInstance] = useState(base);
   const [showInstance, setShowInstance] = useState(false);
   async function submit() {
     setBusy(true);
-    await authenticate(
-      register ? '/auth/register' : '/auth/login',
-      register ? { email, password, name, username } : { email, password },
-    );
+    await authenticate();
     setBusy(false);
   }
   if (!serverConfigured) {
@@ -55,54 +47,15 @@ export default function Auth() {
           <Icon name="shield-checkmark-outline" />
           <Label>No permanent location sharing. You decide who sees what.</Label>
         </Row>
-        <Row wrap>
-          <Chip title="Create account" active={register} onPress={() => setRegister(true)} />
-          <Chip title="Sign in" active={!register} onPress={() => setRegister(false)} />
-        </Row>
-        {register && (
-          <>
-            <Field
-              label="Display name"
-              value={name}
-              onChangeText={setName}
-              autoComplete="name"
-              placeholder="What should we call you?"
-            />
-            <Field
-              label="Username"
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              placeholder="your_name"
-            />
-          </>
-        )}
-        <Field
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-          placeholder="you@example.org"
-        />
-        <Field
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete={register ? 'new-password' : 'current-password'}
-          placeholder={register ? 'At least 12 characters' : 'Your password'}
-        />
         <Button
-          title={busy ? 'One moment…' : register ? 'Let’s get going' : 'Welcome back'}
+          title={busy ? 'Opening sign-in…' : 'Continue with X-Center ID'}
           disabled={busy}
-          icon="arrow-forward-outline"
+          icon="person-circle-outline"
           onPress={() => void submit()}
         />
-        <Info text="You can coordinate through manual status and ETA without granting location access. Joining never enables tracking. Location permission is requested only for a route origin or explicit location sharing. Email verification, password recovery and guest identities are not available yet." />
+        <Info text="You can coordinate through manual status and ETA without granting location access. Joining never enables tracking. Location permission is requested only for a route origin or explicit location sharing." />
       </Card>
-      {canSwitchInstance && (
+      {canSwitchInstance && !busy && (
         <Button
           title="Connect to your own instance"
           secondary
@@ -110,7 +63,7 @@ export default function Auth() {
           onPress={() => setShowInstance(!showInstance)}
         />
       )}
-      {canSwitchInstance && showInstance && (
+      {canSwitchInstance && !busy && showInstance && (
         <Card>
           <Field
             label="Instance origin"

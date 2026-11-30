@@ -26,6 +26,7 @@ async function fixture(file?: string) {
   };
   let routeHandler = async () => route;
   const appState = await createApp({
+    allowFixturePasswords: true,
     db,
     now: () => clock,
     providers: { route: async () => routeHandler(), search: async () => [destination] },
@@ -482,7 +483,7 @@ await test('SQL persistence survives reopening and never restores collection con
   } finally {
     await f.close();
   }
-  const state = await createApp({ db: await database(path) });
+  const state = await createApp({ allowFixturePasswords: true, db: await database(path) });
   try {
     const response = await state.app.inject({
       url: '/api/v1/journeys/' + id!,

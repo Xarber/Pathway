@@ -5,7 +5,7 @@ Base `/api/v1`. JSON requests and responses. Bearer authentication is required e
 | Area | Routes | Behavior |
 |---|---|---|
 | Discovery | `GET /capabilities`, `GET /health` (outside API prefix) | API/version/build and configured capabilities |
-| Accounts | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`; `GET /me`, `/sessions`; `DELETE /sessions/:hash`, `/account` | Register with email/password/name/username; account deletion requires password |
+| Accounts | `POST /account/start`, `/account/pickup`, `/auth/refresh`, `/auth/logout`; `GET /me`, `/sessions`; `DELETE /sessions/:hash`, `/account` | X-Center ID browser sign-in. Callback is `GET /api/account/callback` outside the versioned API. Deletion requires explicit confirmation and recent issuer authentication. |
 | Journeys | `GET/POST /journeys`; `GET/PATCH /journeys/:id`; `POST .../start`, `.../complete`, `.../cancel` | Member reads, owner edits/lifecycle |
 | Invitations | `POST /journeys/:id/invite`; `DELETE .../invitations`; `GET /invitations`; `POST /invitations/accept`, `/:hash/accept`, `/:hash/decline` | Optional target username; raw token returned only on creation; single use |
 | Membership | `POST /journeys/:id/leave`; `DELETE .../participants/:userId`; `PATCH .../status` | Role checks, independent participant mode/status/delay |

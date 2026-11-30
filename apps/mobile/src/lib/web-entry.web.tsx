@@ -8,7 +8,8 @@ const preferenceKey = 'pathway:web-opened';
 
 function initialView() {
   const params = new URLSearchParams(location.search);
-  if (params.has('token') || params.get('view') === 'app') return true;
+  if (params.has('token') || params.get('account') === 'return' || params.get('view') === 'app')
+    return true;
   if (params.get('view') === 'welcome') return false;
   try {
     return (

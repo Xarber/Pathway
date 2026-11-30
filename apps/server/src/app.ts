@@ -1,4 +1,6 @@
 import { fail, activeStatuses, REMOTE } from './context.js';
+import { registerXCenterAccount } from './routes/xcenter-account.js';
+import type { AccountProvider } from './xcenter-id.js';
 import { registerAccounts } from './routes/accounts.js';
 import { registerJourneys } from './routes/journeys.js';
 import { registerSharing } from './routes/sharing.js';
@@ -32,11 +34,24 @@ export async function createApp(config: {
   now?: () => number;
   origins?: string[];
   production?: boolean;
+  account?: AccountProvider;
+  allowFixturePasswords?: boolean;
 }) {
   const db = config.db,
     now = config.now || Date.now,
     serial = new Serial();
+  if (config.allowFixturePasswords && (config.production || config.account))
+    throw Error('Fixture credentials cannot be enabled with X-Center ID or in production');
   await migrate(db);
+  if (
+    config.account &&
+    (
+      await db.all(
+        'SELECT u.id FROM users u LEFT JOIN account_identities a ON a.user_id=u.id WHERE a.user_id IS NULL LIMIT 1',
+      )
+    ).length
+  )
+    throw Error('Reconcile existing Pathway users with X-Center ID before enabling sign-in');
   const geo =
     config.providers ||
     providers({
@@ -244,6 +259,7 @@ export async function createApp(config: {
     await db.run('DELETE FROM live_locations WHERE timestamp<?', [now() - 300000]);
     await db.run('DELETE FROM etas WHERE calculated_at<?', [now() - 1800000]);
     await db.run('DELETE FROM grants WHERE expires_at<=?', [now()]);
+    await db.run('DELETE FROM account_logins WHERE expires_at<=?', [now()]);
     await db.run('DELETE FROM sessions WHERE expires_at<=?', [now()]);
     await db.run('UPDATE journeys SET status=? WHERE expires_at<=? AND status IN (?,?)', [
       'expired',
@@ -267,7 +283,12 @@ export async function createApp(config: {
     app.route({
       method,
       url: '/api/v1' + url,
-      config: { rateLimit: url.startsWith('/auth/') ? { max: 10, timeWindow: 60000 } : undefined },
+      config: {
+        rateLimit:
+          url === '/account/start' || url.startsWith('/auth/')
+            ? { max: 10, timeWindow: 60000 }
+            : undefined,
+      },
       handler: async (req) => {
         async function transaction(operation: Handler) {
           return serial.use(async () => {
@@ -308,7 +329,7 @@ export async function createApp(config: {
     transit: false,
     sharingMaxHours: 8,
     backgroundTracking: false,
-    auth: ['password'],
+    auth: config.account ? ['xcenter-id'] : [],
     emailDelivery: false,
   }));
   async function removeMember(id: string, target: string) {
@@ -322,7 +343,8 @@ export async function createApp(config: {
       ]);
   }
   const context = { db, one, now, endpoint, room, openRoom, blocked, snapshot, geo, removeMember };
-  registerAccounts(context);
+  registerAccounts(context, config.allowFixturePasswords === true);
+  registerXCenterAccount(app, context, serial, config.account);
   registerJourneys(context);
   registerSharing(context);
   registerCoordination(context);

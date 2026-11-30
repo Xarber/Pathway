@@ -2,6 +2,7 @@
 
 - [Feature status](FEATURES.md): what is implemented and what is still missing.
 - [Architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [API](API.md), [realtime](REALTIME.md).
+- [X-Center ID account integration](features/XCENTER_ID.md)
 - [Journey Rooms](JOURNEY_ROOMS.md), [location sharing](LOCATION_SHARING.md), [privacy](PRIVACY.md), [security](SECURITY.md).
 - [Maps](MAPS.md), [routing](ROUTING.md), [iOS](IOS.md), [Android](ANDROID.md).
 - [Development](DEVELOPMENT.md), [testing](TESTING.md), [validation report](reports/VALIDATION.md).

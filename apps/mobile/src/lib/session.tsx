@@ -13,6 +13,7 @@ import type {
 import { coarse } from '../../../../packages/geospatial/src/index';
 import { secrets, storage } from './storage';
 import { resolveServerConfig } from './server-config';
+import { resumeAccount, signInAccount, type AccountSession } from './account';
 type Session = { token: string; profile: Profile };
 const serverConfig = resolveServerConfig(
   process.env.EXPO_PUBLIC_API_URL,
@@ -39,16 +40,25 @@ function useSessionState() {
   const api = useMemo(() => new ApiClient(base, session?.token || null), [base, session?.token]);
   useEffect(() => {
     void Promise.all([storage.get('instance'), secrets.get()])
-      .then(([url, raw]) => {
+      .then(async ([url, raw]) => {
         const origin = canSwitchInstance && url ? url : defaultOrigin;
         setBase(origin);
-        if (!raw || !serverConfigured) return;
+        if (!serverConfigured) return;
+        const signedIn = await resumeAccount(new ApiClient(origin));
+        if (signedIn) {
+          await secrets.set(JSON.stringify({ ...signedIn, origin }));
+          setSession(signedIn);
+          return;
+        }
+        if (!raw) return;
         const stored = JSON.parse(raw) as Session & { origin?: string };
         if (stored.origin ? stored.origin === origin : canSwitchInstance || url === origin)
           setSession(stored);
         else void secrets.clear();
       })
-      .catch(() => setNotice('Stored session could not be restored.'))
+      .catch((error: unknown) =>
+        setNotice(error instanceof Error ? error.message : 'Sign-in could not be restored.'),
+      )
       .finally(() => setReady(true));
     return () => {
       alive.current = false;
@@ -176,13 +186,13 @@ function useSessionState() {
       return undefined;
     }
   }
-  async function authenticate(path: string, data: unknown) {
+  async function authenticate() {
     return act(async () => {
       if (!serverConfigured) throw Error('Pathway is temporarily unavailable.');
-      const s = await api.request<Session>(path, 'POST', data);
-      setSession(s);
-      await secrets.set(JSON.stringify({ ...s, origin: base }));
-      return s;
+      const signedIn: AccountSession | undefined = await signInAccount(new ApiClient(base));
+      if (!signedIn) return;
+      await secrets.set(JSON.stringify({ ...signedIn, origin: base }));
+      setSession(signedIn);
     });
   }
   async function logout() {

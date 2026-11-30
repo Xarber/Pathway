@@ -1,0 +1,13 @@
+# X-Center ID sign-in
+
+Pathway uses X-Center ID as its sole source of account identity. The account is needed to recognize the same participant across devices and authorize journey invitations, memberships and temporary sharing. The existing Pathway user ID is an internal reference for those records. One verified X-Center issuer and pairwise subject map to one internal ID, regardless of display name or username changes.
+
+Configure the confidential client through `XCENTER_ID_CLIENT_ID`, `XCENTER_ID_CLIENT_SECRET` and `XCENTER_ID_REDIRECT_URI` in the backend. The hosted callback is `https://pathway.xcenter.it/api/account/callback`. Web deployments serve the backend and client on the same origin. Credential values belong in protected deployment configuration. The integration does not rotate the saved credentials.
+
+The backend uses OIDC discovery and validates the issuer endpoints, code grant, S256 verifier, state, nonce, ID token signature, audience, expiry, recent authentication and matching UserInfo subject. Login state and pickup expire after five minutes. The web browser holds the pickup verifier in session storage across the redirect. iOS opens a system authentication session and Android opens a Custom Tab. Native apps redeem via a short-lived verifier checked by Pathway and store product sessions in SecureStore. Check native browser dismissal and interruption on devices. The callback returns no credentials in the browser URL.
+
+If existing account rows are present, the X-Center ID server fails closed until their ownership is verified and each row is mapped by issuer and subject. Preserve internal IDs and membership references. Do not infer matches from email or username. Before a production cutover, reconcile the mapping, retire old authentication sessions, verify data in a staged copy and retain a restorable backup. A migration tool and live reconciliation are pending.
+
+Pathway data deletion requires explicit confirmation and recent verified X-Center authentication. It leaves the X-Center ID account active. The current implementation requests only `openid`. Private settings sync, consented X-Center friends and verified app-owned service data remain queued. Assess revision-controlled record writes against existing multi-record transactions, access revocation, and ephemeral location expiry before replacing PostGIS.
+
+Local tests exercise the callback handler, both browser return modes, replay and wrong-verifier rejection, expiry, existing-subject reuse and preservation of unmapped legacy users. They use an isolated provider double. Live code exchange, browser continuity, device sign-in, passkeys and external keys still require verification.
