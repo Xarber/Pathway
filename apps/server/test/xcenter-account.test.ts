@@ -30,6 +30,7 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
           name: 'QA Person',
           username: 'qa_person',
           authenticatedAt: now,
+          staySignedIn: new URLSearchParams(query).get('code') === 'remember',
         };
       },
     },
@@ -69,6 +70,8 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
   const picked = await Promise.all([pick(first.handle), pick(first.handle)]);
   assert.deepEqual(picked.map((result) => result.statusCode).sort(), [200, 401]);
   const firstSession = picked.find((result) => result.statusCode === 200)!.json().session;
+  assert.equal(firstSession.staySignedIn, false);
+  assert.equal(firstSession.expiresAt, now + 10 * 60000);
   const authorization = 'Bearer ' + firstSession.token;
   assert.equal(
     (await app.inject({ url: '/api/v1/me', headers: { authorization } })).json().id,
@@ -76,8 +79,17 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
   );
 
   const second = await begin('native');
-  assert.equal((await app.inject(second.callback + '&code=synthetic')).statusCode, 200);
-  assert.equal((await pick(second.handle)).json().session.profile.id, firstSession.profile.id);
+  const refreshed = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/refresh',
+    headers: { authorization },
+  });
+  assert.equal(refreshed.json().expiresAt, firstSession.expiresAt);
+  assert.equal((await app.inject(second.callback + '&code=remember')).statusCode, 200);
+  const remembered = (await pick(second.handle)).json().session;
+  assert.equal(remembered.profile.id, firstSession.profile.id);
+  assert.equal(remembered.staySignedIn, true);
+  assert.equal(remembered.expiresAt, now + 7 * 86400000);
   assert.equal((await db.all('SELECT id FROM users')).length, 1);
   assert.equal((await db.all('SELECT subject FROM account_identities')).length, 1);
 
@@ -97,7 +109,7 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
       headers: { authorization: 'Bearer ' + token },
       payload: { confirm: true },
     });
-  assert.equal((await deleteAccount(firstSession.token)).statusCode, 403);
+  assert.equal((await deleteAccount(refreshed.json().token)).statusCode, 403);
   const recent = await begin();
   assert.equal((await app.inject(recent.callback + '&code=synthetic')).statusCode, 303);
   const { session } = (await pick(recent.handle)).json();

@@ -28,7 +28,12 @@ const app = folder
           async complete(query) {
             const code = new URLSearchParams(query).get('code');
             if (code !== 'Alice' && code !== 'Bob') throw Error('Invalid test account');
-            return { subject: 'qa-' + code, name: 'QA ' + code, username: code.toLowerCase() };
+            return {
+              subject: 'qa-' + code,
+              name: 'QA ' + code,
+              username: code.toLowerCase(),
+              staySignedIn: true,
+            };
           },
         },
       })

@@ -4,10 +4,13 @@ import { z } from 'zod';
 import { hash, token, passwordHash, passwordMatches } from '../auth.js';
 import { fail, type RouteContext } from '../context.js';
 
-export async function newSession({ db, one, now }: RouteContext, uid: string) {
+export async function newSession(
+  { db, one, now }: RouteContext,
+  uid: string,
+  expiresAt = now() + 7 * 86400000,
+) {
   const value = token();
   const createdAt = now();
-  const expiresAt = createdAt + 7 * 86400000;
   await db.run('INSERT INTO sessions(hash,user_id,expires_at,created_at) VALUES(?,?,?,?)', [
     hash(value),
     uid,
@@ -25,8 +28,10 @@ export function registerAccounts(ctx: RouteContext, allowFixturePasswords: boole
     await db.run('DELETE FROM sessions WHERE hash=?', [hash(req.headers.authorization!.slice(7))]);
   });
   endpoint('POST', '/auth/refresh', async (uid, _b, _p, req) => {
-    await db.run('DELETE FROM sessions WHERE hash=?', [hash(req.headers.authorization!.slice(7))]);
-    return newSession(ctx, uid);
+    const sessionHash = hash(req.headers.authorization!.slice(7));
+    const previous = await one('SELECT expires_at FROM sessions WHERE hash=?', [sessionHash]);
+    await db.run('DELETE FROM sessions WHERE hash=?', [sessionHash]);
+    return newSession(ctx, uid, allowFixturePasswords ? undefined : Number(previous.expires_at));
   });
   endpoint('GET', '/me', async (uid) =>
     one('SELECT id,name,username FROM users WHERE id=?', [uid]),

@@ -57,11 +57,20 @@ export async function migrate(db: Database) {
     .filter(Boolean))
     await db.run(statement);
   if (db.dialect === 'postgres') {
+    await db.run(
+      'ALTER TABLE account_logins ADD COLUMN IF NOT EXISTS stay_signed_in INTEGER NOT NULL DEFAULT 0',
+    );
     await db.run('CREATE EXTENSION IF NOT EXISTS postgis');
     await db.run(
       'ALTER TABLE live_locations ADD COLUMN IF NOT EXISTS point geography(Point,4326) GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(longitude, latitude),4326)::geography) STORED',
     );
     await db.run('CREATE INDEX IF NOT EXISTS live_point_idx ON live_locations USING GIST(point)');
+  } else {
+    const columns = await db.all<{ name: string }>('PRAGMA table_info(account_logins)');
+    if (!columns.some(({ name }) => name === 'stay_signed_in'))
+      await db.run(
+        'ALTER TABLE account_logins ADD COLUMN stay_signed_in INTEGER NOT NULL DEFAULT 0',
+      );
   }
 }
 export class Serial {

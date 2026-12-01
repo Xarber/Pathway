@@ -7,6 +7,7 @@ export type Identity = {
   name: string;
   username: string;
   authenticatedAt?: number;
+  staySignedIn?: boolean;
 };
 export type Login = { state: string; nonce: string; verifier: string };
 export interface AccountProvider {
@@ -70,7 +71,7 @@ export function xcenterAccount(
     async authorize(login) {
       return oidc.buildAuthorizationUrl(await configuration(), {
         redirect_uri: redirect.href,
-        scope: 'openid',
+        scope: 'openid offline_access',
         max_age: '300',
         state: login.state,
         nonce: login.nonce,
@@ -95,6 +96,7 @@ export function xcenterAccount(
       const profile = await oidc.fetchUserInfo(config, tokens.access_token, subject);
       return {
         subject,
+        staySignedIn: !!tokens.refresh_token,
         authenticatedAt: claims?.auth_time === undefined ? undefined : claims.auth_time * 1000,
         name: typeof profile.name === 'string' ? profile.name.trim().slice(0, 80) : '',
         username:

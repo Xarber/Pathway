@@ -3,7 +3,12 @@ import type { ApiClient } from '../../../../packages/api-client/src/index';
 import * as Crypto from 'expo-crypto';
 import type { Profile } from '../../../../packages/shared/src/index';
 
-export type AccountSession = { token: string; profile: Profile; expiresAt: number };
+export type AccountSession = {
+  token: string;
+  profile: Profile;
+  expiresAt: number;
+  staySignedIn: boolean;
+};
 type Start = { handle: string; url: string; expiresAt: number };
 type Pickup = { status: 'pending' } | { status: 'complete'; session: AccountSession };
 

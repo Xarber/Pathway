@@ -96,13 +96,14 @@ export function registerXCenterAccount(
         .catch(() => null);
       await serial.use(() =>
         db.run(
-          "UPDATE account_logins SET status=?,subject=?,name=?,username=?,authenticated_at=?,nonce=NULL,verifier=NULL WHERE state_hash=? AND status='exchanging' AND expires_at>?",
+          "UPDATE account_logins SET status=?,subject=?,name=?,username=?,authenticated_at=?,stay_signed_in=?,nonce=NULL,verifier=NULL WHERE state_hash=? AND status='exchanging' AND expires_at>?",
           [
             identity ? 'complete' : 'failed',
             identity?.subject ?? null,
             identity?.name ?? null,
             identity?.username ?? null,
             identity?.authenticatedAt ?? null,
+            identity?.staySignedIn ? 1 : 0,
             hash(state),
             now(),
           ],
@@ -125,7 +126,7 @@ export function registerXCenterAccount(
     async (_, body) => {
       const { handle, verifier } = pickup.parse(body);
       const row = await one(
-        'SELECT status,subject,name,username,authenticated_at FROM account_logins WHERE handle_hash=? AND pickup_hash=? AND expires_at>?',
+        'SELECT status,subject,name,username,authenticated_at,stay_signed_in FROM account_logins WHERE handle_hash=? AND pickup_hash=? AND expires_at>?',
         [hash(handle), hash(verifier), now()],
       );
       if (!row) return fail(401, 'This sign-in request is invalid or expired');
@@ -154,7 +155,12 @@ export function registerXCenterAccount(
           uid,
         ]);
       }
-      const session = await newSession(ctx, uid);
+      const staySignedIn = row.stay_signed_in === 1;
+      const session = await newSession(
+        ctx,
+        uid,
+        now() + (staySignedIn ? 7 * 86400000 : 10 * 60000),
+      );
       if (row.authenticated_at != null) {
         await db.run(
           'INSERT INTO account_session_proofs(session_hash,authenticated_at) VALUES(?,?)',
@@ -162,7 +168,7 @@ export function registerXCenterAccount(
         );
       }
       await db.run('DELETE FROM account_logins WHERE handle_hash=?', [hash(handle)]);
-      return { status: 'complete', session };
+      return { status: 'complete', session: { ...session, staySignedIn } };
     },
     false,
   );

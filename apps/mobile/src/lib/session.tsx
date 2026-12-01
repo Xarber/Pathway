@@ -14,7 +14,7 @@ import { coarse } from '../../../../packages/geospatial/src/index';
 import { secrets, storage } from './storage';
 import { resolveServerConfig } from './server-config';
 import { resumeAccount, signInAccount, type AccountSession } from './account';
-type Session = { token: string; profile: Profile };
+type Session = { token: string; profile: Profile; expiresAt?: number };
 const serverConfig = resolveServerConfig(
   process.env.EXPO_PUBLIC_API_URL,
   process.env.EXPO_PUBLIC_DISTRIBUTION === 'production',
@@ -46,12 +46,17 @@ function useSessionState() {
         if (!serverConfigured) return;
         const signedIn = await resumeAccount(new ApiClient(origin));
         if (signedIn) {
-          await secrets.set(JSON.stringify({ ...signedIn, origin }));
+          if (signedIn.staySignedIn) await secrets.set(JSON.stringify({ ...signedIn, origin }));
+          else await secrets.clear();
           setSession(signedIn);
           return;
         }
         if (!raw) return;
         const stored = JSON.parse(raw) as Session & { origin?: string };
+        if (stored.expiresAt !== undefined && stored.expiresAt <= Date.now()) {
+          await secrets.clear();
+          return;
+        }
         if (stored.origin ? stored.origin === origin : canSwitchInstance || url === origin)
           setSession(stored);
         else void secrets.clear();
@@ -64,6 +69,20 @@ function useSessionState() {
       alive.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!session?.expiresAt) return;
+    const timeout = setTimeout(
+      () => {
+        setTracking(null);
+        setSession(null);
+        client.clear();
+        void secrets.clear().catch(() => {});
+        setNotice('Your session expired. Sign in again to continue.');
+      },
+      Math.max(0, session.expiresAt - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [session, client]);
   const journeys = useQuery<Journey[]>({
     queryKey: ['journeys', base, session?.profile.id],
     queryFn: () => api.request('/journeys'),
@@ -191,7 +210,8 @@ function useSessionState() {
       if (!serverConfigured) throw Error('Pathway is temporarily unavailable.');
       const signedIn: AccountSession | undefined = await signInAccount(new ApiClient(base));
       if (!signedIn) return;
-      await secrets.set(JSON.stringify({ ...signedIn, origin: base }));
+      if (signedIn.staySignedIn) await secrets.set(JSON.stringify({ ...signedIn, origin: base }));
+      else await secrets.clear();
       setSession(signedIn);
     });
   }

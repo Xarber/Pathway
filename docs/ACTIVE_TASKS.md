@@ -8,6 +8,8 @@ UADS §0 checkpoint after deployment. The five-hour window had 9% remaining and 
 
 Credential checkpoint on 2026-12-01. The user supplied corrected values, which were saved to the existing Keychain entry and read back successfully. The five-hour window had 1% remaining, with the same scheduled reset on 2026-12-02 at 02:54:55 Europe/Rome. Next, validate the corrected pair against the issuer token endpoint, update the protected backend configuration from Keychain, then verify the deployed account flow before reopening sign-in. Never rotate the provider credential.
 
+Resumed with corrected credentials. A live token request with the stored pair reached authorization-code validation (HTTP 400 `invalid_grant` for the deliberately invalid code). PW-009 now also requests `offline_access` and uses the issuer's Stay signed in decision to choose the product session lifetime. Verify the consent UI and authenticated callback separately.
+
 PW-009 credential handoff: the provided OAuth client ID and secret are stored together in the local macOS Keychain under service `it.xcenter.pathway.xcenter-id`, account `oauth-client`. Retrieve them only for authorized backend configuration. Preserve the existing credentials without rotation. Keychain readback was verified. Portal activation and live sign-in still need verification.
 
 | Order and ID | Scope and priority | State | Evidence and next action |
