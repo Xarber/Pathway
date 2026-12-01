@@ -53,3 +53,11 @@ Verify the public URL, health commit and callback route. Use the two-user browse
 Routing and search remain opt-in provider integrations. Configure dedicated, coverage-appropriate endpoints via `ROUTING_URL` and `GEOCODING_URL` before advertising their availability. The coordinate-based Journey Room workflow works without these providers.
 
 Production rejects missing or malformed HTTPS origins and shows a service-unavailable screen before account entry. The client does not restore a stored session for an invalid deployment configuration. The developer-only server switcher remains tracked in the active queue.
+
+## 2026-12-01 deployment and account availability
+
+The appliance serves Pathway 0.1.0 at commit `6ebb2979561895f27861c37c24699d7a47c48ae6`. The app and data paths were confirmed on the shared persistent mount. The hosted web export, dedicated API, and existing PostGIS container are active. Nginx previously used the fallback virtual host. The Pathway site now points to the app-specific configuration under `/srv/xcenter/infra/pathway`.
+
+The OAuth callback is public at `/api/account/callback`. The provider rejected the existing confidential client credential during a standard token request using both supported secret authentication forms. Keep the existing credentials in protected backend configuration. The active vhost temporarily returns HTTP 503 for `POST /api/v1/account/start`. Chrome confirmed that the app displays the outage message. After verifying the existing credential and a controlled live sign-in, switch to the baseline `pathway.nginx.conf` and check syntax before a graceful reload. Recheck that sign-in reaches X-Center ID, the callback completes, and the app can read `/api/v1/me`.
+
+The prior release, private configuration, and a PostgreSQL backup are retained on the appliance. The backup table of contents was validated with `pg_restore -l`; a full restore was outside this deployment check. To roll back the predeployment service, remove the Pathway site link before restoring the previous Compose configuration and recreating the API and web containers. This prevents exposing the prior password routes. Keep the database and backup in place.
