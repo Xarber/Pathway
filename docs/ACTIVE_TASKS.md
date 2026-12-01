@@ -4,6 +4,8 @@ Process in creation order. Resume blocked work when its dependency becomes avail
 
 Resumed on 2026-12-01. The user prioritized public deployment and Accounts API verification and asked to ignore weekly usage. The identity backend and web client are deployed on the existing dedicated Pathway database. PW-010 remains a separate storage cutover with its own migration and verification requirements.
 
+UADS §0 checkpoint after deployment. The five-hour window had 9% remaining and was scheduled to reset on 2026-12-02 at 02:54:55 Europe/Rome. Next, verify the existing confidential credential against the exact Pathway portal registration without rotation. Recheck a real sign-in through the callback before lifting the temporary ingress response. Continue the private settings, friends and service data work independently once execution resumes.
+
 PW-009 credential handoff: the provided OAuth client ID and secret are stored together in the local macOS Keychain under service `it.xcenter.pathway.xcenter-id`, account `oauth-client`. Retrieve them only for authorized backend configuration. Preserve the existing credentials without rotation. Keychain readback was verified. Portal activation and live sign-in still need verification.
 
 | Order and ID | Scope and priority | State | Evidence and next action |
