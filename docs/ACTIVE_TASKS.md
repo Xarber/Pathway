@@ -6,6 +6,8 @@ Resumed on 2026-12-01. The user prioritized public deployment and Accounts API v
 
 UADS §0 checkpoint after deployment. The five-hour window had 9% remaining and was scheduled to reset on 2026-12-02 at 02:54:55 Europe/Rome. Next, verify the existing confidential credential against the exact Pathway portal registration without rotation. Recheck a real sign-in through the callback before lifting the temporary ingress response. Continue the private settings, friends and service data work independently once execution resumes.
 
+Credential checkpoint on 2026-12-01. The user supplied corrected values, which were saved to the existing Keychain entry and read back successfully. The five-hour window had 1% remaining, with the same scheduled reset on 2026-12-02 at 02:54:55 Europe/Rome. Next, validate the corrected pair against the issuer token endpoint, update the protected backend configuration from Keychain, then verify the deployed account flow before reopening sign-in. Never rotate the provider credential.
+
 PW-009 credential handoff: the provided OAuth client ID and secret are stored together in the local macOS Keychain under service `it.xcenter.pathway.xcenter-id`, account `oauth-client`. Retrieve them only for authorized backend configuration. Preserve the existing credentials without rotation. Keychain readback was verified. Portal activation and live sign-in still need verification.
 
 | Order and ID | Scope and priority | State | Evidence and next action |
