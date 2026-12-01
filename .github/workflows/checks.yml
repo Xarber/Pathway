@@ -30,6 +30,6 @@ jobs:
       - run: npm run export:web
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: {name: browser-evidence, path: artifacts/*.png}
