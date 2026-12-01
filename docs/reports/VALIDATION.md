@@ -70,3 +70,9 @@ Work is recorded in Conventional Commits on local `testing`. `beta` and `main` a
 ## Public build workflow follow-up — 2026-11-14
 
 GitHub Actions run 43507456006 passed validation, the unsigned iOS device IPA job and the iOS Simulator job. Both Android jobs failed during SDK setup, before compilation or signing: the setup action requested the obsolete SDK package `tools`. The matrix now uses the SDK provided by the GitHub Ubuntu runner. Signed Android artifacts require the Pathway release keystore secrets and a restricted Android Maps key. The manual checks in run 43507466837 passed.
+
+## 2026-12-01 X-Center ID deployment candidate
+
+On macOS, the source type checks and 32 tests passed, including one-time callback and pickup, identity reuse, and legacy-account preservation. Chrome passed the isolated OAuth browser return, two-user invitation, location sharing and revocation, and PWA offline reload. The identity provider and GPS were controlled test fixtures.
+
+The deployment audit flagged a high-severity automatic-pong memory exhaustion advisory in `ws` (GHSA-37g9-w4hg-h9qr). The server now requires the patched 8.23 series. The production dependency audit was rerun against the updated lockfile.
