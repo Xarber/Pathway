@@ -20,6 +20,7 @@ import {
 } from './ui';
 import { Modes } from './Planner';
 import Ideas from './Ideas';
+import PathwayAccountOverview from './PathwayAccountOverview';
 import { useDeveloperAccess } from '../lib/developer-access';
 export default function Settings({
   appearance,
@@ -98,9 +99,19 @@ export default function Settings({
   }
   return (
     <View onTouchStart={touch} style={{ gap: 20 }}>
-      <Heading subtitle={`@${session?.profile.username} · Your journey, on your terms.`}>
-        Settings
-      </Heading>
+      <Heading>Settings</Heading>
+      <PathwayAccountOverview
+        appearance={appearance}
+        mode={mode}
+        onApply={async (data) => {
+          await Promise.all([
+            storage.set('appearance', data.appearance),
+            storage.set('transport', data.transport),
+          ]);
+          setAppearance(data.appearance);
+          setMode(data.transport);
+        }}
+      />
       <Card>
         <SectionTitle icon="shield-checkmark-outline">Privacy dashboard</SectionTitle>
         {privacy.data?.length ? (
@@ -298,7 +309,6 @@ export default function Settings({
             />
           </>
         )}
-        <Button title="Sign out" secondary icon="log-out-outline" onPress={() => void logout()} />
       </Card>
       {developerOptionsEnabled && (
         <Button title={`Pathway ${VERSION}`} secondary onPress={versionTap} />

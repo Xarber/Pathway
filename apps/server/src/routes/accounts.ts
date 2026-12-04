@@ -21,16 +21,23 @@ export async function newSession(
   return { token: value, profile, expiresAt };
 }
 
-export function registerAccounts(ctx: RouteContext, allowFixturePasswords: boolean) {
+export function registerAccounts(
+  ctx: RouteContext,
+  allowFixturePasswords: boolean,
+  revokeGrant: (key: string) => void,
+) {
   const { db, one, now, endpoint } = ctx;
   if (allowFixturePasswords) registerFixturePasswords(ctx);
   endpoint('POST', '/auth/logout', async (_uid, _b, _p, req) => {
-    await db.run('DELETE FROM sessions WHERE hash=?', [hash(req.headers.authorization!.slice(7))]);
+    const key = hash(req.headers.authorization!.slice(7));
+    await db.run('DELETE FROM sessions WHERE hash=?', [key]);
+    revokeGrant(key);
   });
   endpoint('POST', '/auth/refresh', async (uid, _b, _p, req) => {
     const sessionHash = hash(req.headers.authorization!.slice(7));
     const previous = await one('SELECT expires_at FROM sessions WHERE hash=?', [sessionHash]);
     await db.run('DELETE FROM sessions WHERE hash=?', [sessionHash]);
+    revokeGrant(sessionHash);
     return newSession(ctx, uid, allowFixturePasswords ? undefined : Number(previous.expires_at));
   });
   endpoint('GET', '/me', async (uid) =>
@@ -42,7 +49,9 @@ export function registerAccounts(ctx: RouteContext, allowFixturePasswords: boole
     ),
   );
   endpoint('DELETE', '/sessions/:id', async (uid, _b, p) => {
+    const existing = await one('SELECT hash FROM sessions WHERE hash=? AND user_id=?', [p.id, uid]);
     await db.run('DELETE FROM sessions WHERE hash=? AND user_id=?', [p.id, uid]);
+    if (existing) revokeGrant(p.id);
   });
 }
 

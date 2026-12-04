@@ -4,8 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { token, hash } from '../auth.js';
 import { deferred, fail, type RouteContext } from '../context.js';
-import type { Serial } from '../db.js';
+import { Serial } from '../db.js';
 import type { AccountProvider } from '../xcenter-id.js';
+import { preferences, type ProviderGrant } from '../xcenter-data.js';
 import { newSession } from './accounts.js';
 
 const issuer = 'https://id.xcenter.it';
@@ -21,6 +22,87 @@ export function registerXCenterAccount(
   provider?: AccountProvider,
 ) {
   const { db, now, one, endpoint } = ctx;
+  const pendingGrants = new Map<string, { grant: ProviderGrant; expiresAt: number }>();
+  const sessionGrants = new Map<
+    string,
+    { grant: ProviderGrant; expiresAt: number; serial: Serial }
+  >();
+  function revokeGrant(key: string) {
+    sessionGrants.delete(key);
+  }
+  const sweep = setInterval(() => {
+    for (const [key, entry] of pendingGrants)
+      if (entry.expiresAt <= now()) pendingGrants.delete(key);
+    for (const [key, entry] of sessionGrants)
+      if (entry.expiresAt <= now()) sessionGrants.delete(key);
+  }, 30000);
+  sweep.unref();
+  app.addHook('onClose', async () => {
+    clearInterval(sweep);
+    pendingGrants.clear();
+    sessionGrants.clear();
+  });
+
+  async function activeGrant(sessionHash: string) {
+    const entry = sessionGrants.get(sessionHash);
+    if (!entry || entry.expiresAt <= now())
+      return fail(403, 'Reconnect X-Center ID to load your profile and sync settings.');
+    return entry.serial.use(async () => {
+      if (entry.grant.accessExpiresAt <= Date.now() + 15000) {
+        try {
+          if (!provider?.renew) throw Error();
+          entry.grant = await provider.renew(entry.grant);
+        } catch {
+          sessionGrants.delete(sessionHash);
+          return fail(403, 'Reconnect X-Center ID to load your profile and sync settings.');
+        }
+      }
+      return entry.grant;
+    });
+  }
+
+  endpoint('GET', '/account/overview', async (_, _body, _params, req) => {
+    const key = hash(req.headers.authorization!.slice(7));
+    return deferred(
+      async () => {
+        if (!provider?.overview) return { clientId: provider?.clientId };
+        const grant = await activeGrant(key);
+        try {
+          return { ...(await provider.overview(grant)), clientId: provider.clientId };
+        } catch {
+          return fail(503, 'X-Center ID profile is temporarily unavailable.');
+        }
+      },
+      async (value) => value,
+    );
+  });
+
+  const mutation = z
+    .object({ data: preferences, revision: z.number().int().nonnegative() })
+    .strict();
+  const removal = z.object({ revision: z.number().int().positive() }).strict();
+  for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
+    endpoint(method, '/account/preferences', async (_, body, _params, req) => {
+      const key = hash(req.headers.authorization!.slice(7));
+      const change = method === 'PATCH' ? mutation.parse(body) : undefined;
+      const revision = method === 'DELETE' ? removal.parse(body).revision : change?.revision;
+      return deferred(
+        async () => {
+          if (!provider?.preferences) return fail(503, 'X-Center ID sync is unavailable.');
+          const grant = await activeGrant(key);
+          const record = await provider.preferences(
+            grant.access,
+            method === 'PATCH' ? 'PUT' : method,
+            revision,
+            change?.data,
+          );
+          return { record };
+        },
+        async (value) => value,
+      );
+    });
+  }
+
   endpoint(
     'POST',
     '/account/start',
@@ -80,8 +162,9 @@ export function registerXCenterAccount(
               nonce: string;
               verifier: string;
               browser: string;
+              expires_at: number | string;
             }>(
-              "UPDATE account_logins SET status='exchanging' WHERE state_hash=? AND status='pending' AND expires_at>? RETURNING nonce,verifier,browser",
+              "UPDATE account_logins SET status='exchanging' WHERE state_hash=? AND status='pending' AND expires_at>? RETURNING nonce,verifier,browser,expires_at",
               [hash(state), now()],
             )
           )[0],
@@ -94,8 +177,8 @@ export function registerXCenterAccount(
       const identity = await provider
         .complete(query.toString(), { state, nonce: row.nonce, verifier: row.verifier })
         .catch(() => null);
-      await serial.use(() =>
-        db.run(
+      await serial.use(async () => {
+        await db.run(
           "UPDATE account_logins SET status=?,subject=?,name=?,username=?,authenticated_at=?,stay_signed_in=?,nonce=NULL,verifier=NULL WHERE state_hash=? AND status='exchanging' AND expires_at>?",
           [
             identity ? 'complete' : 'failed',
@@ -107,8 +190,13 @@ export function registerXCenterAccount(
             hash(state),
             now(),
           ],
-        ),
-      );
+        );
+        if (identity?.grant && Number(row.expires_at) > now())
+          pendingGrants.set(hash(state), {
+            grant: identity.grant,
+            expiresAt: Number(row.expires_at),
+          });
+      });
       if (row.browser === 'web') return reply.redirect('/?account=return', 303);
       return reply
         .type('text/plain')
@@ -126,7 +214,7 @@ export function registerXCenterAccount(
     async (_, body) => {
       const { handle, verifier } = pickup.parse(body);
       const row = await one(
-        'SELECT status,subject,name,username,authenticated_at,stay_signed_in FROM account_logins WHERE handle_hash=? AND pickup_hash=? AND expires_at>?',
+        'SELECT status,subject,name,username,authenticated_at,stay_signed_in,state_hash FROM account_logins WHERE handle_hash=? AND pickup_hash=? AND expires_at>?',
         [hash(handle), hash(verifier), now()],
       );
       if (!row) return fail(401, 'This sign-in request is invalid or expired');
@@ -168,8 +256,18 @@ export function registerXCenterAccount(
         );
       }
       await db.run('DELETE FROM account_logins WHERE handle_hash=?', [hash(handle)]);
+      const grant = pendingGrants.get(row.state_hash)?.grant;
+      if (grant) {
+        pendingGrants.delete(row.state_hash);
+        sessionGrants.set(hash(session.token), {
+          grant,
+          expiresAt: session.expiresAt,
+          serial: new Serial(),
+        });
+      }
       return { status: 'complete', session: { ...session, staySignedIn } };
     },
     false,
   );
+  return revokeGrant;
 }

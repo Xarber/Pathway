@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from 'react';
 import { View } from 'react-native';
+import { AccountOverview } from '@authnjs/expo/account-overview';
 import { canSwitchInstance, serverConfigured, useSession } from '../lib/session';
 import { Card, Button, Field, Heading, Info, Label, Row, Icon } from './ui';
 export default function Auth() {
   const { authenticate, base, act, switchInstance } = useSession();
-  const [busy, setBusy] = useState(false);
   const [instance, setInstance] = useState(base);
   const [showInstance, setShowInstance] = useState(false);
-  async function submit() {
-    setBusy(true);
-    await authenticate();
-    setBusy(false);
-  }
   if (!serverConfigured) {
     return (
       <Card>
@@ -47,15 +42,10 @@ export default function Auth() {
           <Icon name="shield-checkmark-outline" />
           <Label>No permanent location sharing. You decide who sees what.</Label>
         </Row>
-        <Button
-          title={busy ? 'Opening sign-in…' : 'Continue with X-Center ID'}
-          disabled={busy}
-          icon="person-circle-outline"
-          onPress={() => void submit()}
-        />
+        <AccountOverview profile={null} onSignIn={authenticate} />
         <Info text="You can coordinate through manual status and ETA without granting location access. Joining never enables tracking. Location permission is requested only for a route origin or explicit location sharing." />
       </Card>
-      {canSwitchInstance && !busy && (
+      {canSwitchInstance && (
         <Button
           title="Connect to your own instance"
           secondary
@@ -63,7 +53,7 @@ export default function Auth() {
           onPress={() => setShowInstance(!showInstance)}
         />
       )}
-      {canSwitchInstance && !busy && showInstance && (
+      {canSwitchInstance && showInstance && (
         <Card>
           <Field
             label="Instance origin"

@@ -227,6 +227,9 @@ try {
   await expect(alice.getByRole('button', { name: 'QA Alice', exact: true })).toBeVisible();
   await a.setOffline(false);
   await bob.getByRole('button', { name: 'QA Bob', exact: true }).click();
+  await bob.getByRole('button', { name: /Manage account & data/ }).click();
+  await expect(bob.getByText('Sync settings', { exact: true })).toBeVisible();
+  await bob.getByRole('button', { name: 'Back to settings', exact: true }).click();
   await expect(bob.getByText('Privacy dashboard', { exact: true })).toBeVisible();
   if (productionUi) {
     await expect(bob.getByText('Your instance', { exact: true })).toHaveCount(0);

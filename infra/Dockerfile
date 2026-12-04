@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY apps/server/package.json apps/server/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
+COPY vendor/xcenter-id/ vendor/xcenter-id/
 RUN npm ci --ignore-scripts
 COPY apps/server apps/server
 COPY packages packages

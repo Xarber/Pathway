@@ -1,17 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as oidc from 'openid-client';
+import {
+  accountPreferences,
+  pictureData,
+  type AccountOverview,
+  type ProviderGrant,
+} from './xcenter-data.js';
 
 const issuer = new URL('https://id.xcenter.it');
+const text = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
 export type Identity = {
   subject: string;
   name: string;
   username: string;
   authenticatedAt?: number;
   staySignedIn?: boolean;
+  grant?: ProviderGrant;
 };
 export type Login = { state: string; nonce: string; verifier: string };
 export interface AccountProvider {
   redirect: URL;
+  clientId?: string;
+  overview?(grant: ProviderGrant): Promise<AccountOverview>;
+  preferences?(
+    access: string,
+    ...args: Parameters<typeof accountPreferences> extends [string, string, ...infer Rest]
+      ? Rest
+      : never
+  ): ReturnType<typeof accountPreferences>;
+  renew?(grant: ProviderGrant): Promise<ProviderGrant>;
   authorize(login: Login): Promise<URL>;
   complete(query: string, login: Login): Promise<Identity>;
 }
@@ -68,10 +85,36 @@ export function xcenterAccount(
   }
   return {
     redirect,
+    clientId,
+    async overview(grant) {
+      const profile = await oidc.fetchUserInfo(await configuration(), grant.access, grant.subject);
+      return {
+        givenName: text(profile.given_name),
+        familyName: text(profile.family_name),
+        name:
+          text(profile.name) ||
+          [text(profile.given_name), text(profile.family_name)].filter(Boolean).join(' '),
+        username: text(profile.preferred_username) || text(profile.username),
+        picture: await pictureData(profile.picture, grant.access),
+      };
+    },
+    preferences: (access, method, revision, data) =>
+      accountPreferences(clientId, access, method, revision, data),
+    async renew(grant) {
+      if (!grant.refresh) throw Error('Sign in to X-Center ID again.');
+      const tokens = await oidc.refreshTokenGrant(await configuration(), grant.refresh);
+      return {
+        ...grant,
+        access: tokens.access_token,
+        refresh: tokens.refresh_token,
+        accessExpiresAt: Date.now() + (tokens.expires_in ?? 600) * 1000,
+      };
+    },
     async authorize(login) {
       return oidc.buildAuthorizationUrl(await configuration(), {
         redirect_uri: redirect.href,
-        scope: 'openid offline_access',
+        scope: 'openid profile app_data offline_access',
+        prompt: 'consent',
         max_age: '300',
         state: login.state,
         nonce: login.nonce,
@@ -97,6 +140,12 @@ export function xcenterAccount(
       return {
         subject,
         staySignedIn: !!tokens.refresh_token,
+        grant: {
+          subject,
+          access: tokens.access_token,
+          refresh: tokens.refresh_token,
+          accessExpiresAt: Date.now() + (tokens.expires_in ?? 600) * 1000,
+        },
         authenticatedAt: claims?.auth_time === undefined ? undefined : claims.auth_time * 1000,
         name: typeof profile.name === 'string' ? profile.name.trim().slice(0, 80) : '',
         username:

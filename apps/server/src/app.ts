@@ -343,8 +343,8 @@ export async function createApp(config: {
       ]);
   }
   const context = { db, one, now, endpoint, room, openRoom, blocked, snapshot, geo, removeMember };
-  registerAccounts(context, config.allowFixturePasswords === true);
-  registerXCenterAccount(app, context, serial, config.account);
+  const revokeAccountGrant = registerXCenterAccount(app, context, serial, config.account);
+  registerAccounts(context, config.allowFixturePasswords === true, revokeAccountGrant);
   registerJourneys(context);
   registerSharing(context);
   registerCoordination(context);

@@ -8,12 +8,30 @@ import { database } from '../src/db.js';
 test('X-Center ID handoff is one-time and a subject keeps one Pathway identity', async (t) => {
   let now = Date.now();
   let exchanges = 0;
+  let stored: {
+    data: {
+      appearance: 'light' | 'dark' | 'system';
+      transport: 'cycling' | 'walking' | 'driving' | 'scooter' | 'transit';
+    };
+    revision: number;
+  } | null = null;
   const db = await database(':memory:');
   const { app } = await createApp({
     db,
     now: () => now,
     account: {
       redirect: new URL('https://pathway.xcenter.it/api/account/callback'),
+      clientId: 'pathway-fixture',
+      async overview(grant) {
+        assert.equal(grant.subject, 'synthetic-subject');
+        return { givenName: 'QA', familyName: 'Person', name: 'QA Person', username: 'qa_person' };
+      },
+      async preferences(access, method, revision, data) {
+        assert.equal(access, 'fixture-access');
+        if (method === 'PUT') stored = { data: data!, revision: (revision ?? 0) + 1 };
+        if (method === 'DELETE') stored = null;
+        return stored;
+      },
       async authorize(login) {
         const url = new URL('https://id.xcenter.it/auth');
         url.searchParams.set('state', login.state);
@@ -27,6 +45,11 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
         if (new URLSearchParams(query).has('error')) throw Error('Declined');
         return {
           subject: 'synthetic-subject',
+          grant: {
+            subject: 'synthetic-subject',
+            access: 'fixture-access',
+            accessExpiresAt: Date.now() + 600000,
+          },
           name: 'QA Person',
           username: 'qa_person',
           authenticatedAt: now,
@@ -77,6 +100,35 @@ test('X-Center ID handoff is one-time and a subject keeps one Pathway identity',
     (await app.inject({ url: '/api/v1/me', headers: { authorization } })).json().id,
     firstSession.profile.id,
   );
+
+  const overviewUrl = '/api/v1/account/overview';
+  const preferenceUrl = '/api/v1/account/preferences';
+  assert.equal((await app.inject(overviewUrl)).statusCode, 401);
+  assert.equal((await app.inject(preferenceUrl)).statusCode, 401);
+  const overview = await app.inject({ url: overviewUrl, headers: { authorization } });
+  assert.equal(overview.json().familyName, 'Person');
+  assert.equal(overview.json().access, undefined);
+  const saved = await app.inject({
+    method: 'PATCH',
+    url: preferenceUrl,
+    headers: { authorization },
+    payload: { revision: 0, data: { appearance: 'dark', transport: 'cycling' } },
+  });
+  assert.deepEqual(saved.json().record, {
+    revision: 1,
+    data: { appearance: 'dark', transport: 'cycling' },
+  });
+  assert.deepEqual(
+    (await app.inject({ url: preferenceUrl, headers: { authorization } })).json(),
+    saved.json(),
+  );
+  const removed = await app.inject({
+    method: 'DELETE',
+    url: preferenceUrl,
+    headers: { authorization },
+    payload: { revision: 1 },
+  });
+  assert.equal(removed.json().record, null);
 
   const second = await begin('native');
   const refreshed = await app.inject({
